@@ -1,0 +1,53 @@
+gateway:
+  host: "0.0.0.0"
+  port: 8443
+  auth:
+    method: "hmac-sha256"
+    secret_env: "FULCRUM_HMAC_SECRET"
+
+telegram:
+  enabled: true
+  token_env: "FULCRUM_TELEGRAM_TOKEN"
+  allowed_chat_ids: []
+
+broker:
+  adapter: "sqlite"
+  sqlite:
+    path: "${FULCRUM_HOME}/state.db"
+    poll_interval_ms: 500
+  redis:
+    url: "redis://localhost:6379"
+    stream_prefix: "fulcrum:cmd"
+
+agents:
+  - name: "mychatbot-1"
+    squad: "mychatbot"
+    worktree: "~/projects/mychatbot"
+    model: "opus"
+    ralph_loop:
+      enabled: true
+      reset_after_iterations: 10
+      storage: "external"
+      memory_channels: ["git_history", "progress_log", "tasks_json"]
+  - name: "mychatbot-2"
+    squad: "mychatbot"
+    worktree: "~/projects/mychatbot"
+    model: "sonnet"
+
+supervisor:
+  restart_policy: "on-failure"
+  max_restarts: 5
+  health_check_interval_sec: 30
+  heartbeat_interval_sec: 15
+
+backup:
+  snapshot:
+    enabled: true
+    method: "git-commit"
+    interval_min: 5
+    retain_count: 48
+
+logging:
+  format: "json"
+  level: "INFO"
+  output: "logs/fulcrum.jsonl"

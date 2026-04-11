@@ -4,6 +4,7 @@ import logging
 
 from fulcrum.adapters.executor.claude_executor import ClaudeCodeExecutor, ExecutorConfig
 from fulcrum.adapters.executor.supervisor import Supervisor, SupervisorConfig
+from fulcrum.adapters.messaging.redis_message import RedisMessage
 from fulcrum.adapters.messaging.sqlite_message import SQLiteMessage
 from fulcrum.adapters.persistence.git_snapshot import GitSnapshot
 from fulcrum.adapters.persistence.sqlite_persistence import SQLitePersistence
@@ -30,7 +31,8 @@ def create_adapters(config: dict) -> dict:
         message_port = SQLiteMessage(config["broker"]["sqlite"])
         persistence_port = SQLitePersistence(config["broker"]["sqlite"])
     elif adapter_type == "redis":
-        raise NotImplementedError("Redis adapter is planned for Sprint 6")
+        message_port = RedisMessage(config["broker"]["redis"])
+        persistence_port = SQLitePersistence(config["broker"]["sqlite"])
     else:
         raise ValueError(f"Unknown broker adapter: {adapter_type}")
 

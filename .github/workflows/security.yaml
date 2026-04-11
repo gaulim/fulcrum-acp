@@ -1,0 +1,45 @@
+name: Security Gate
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  secrets-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+
+  code-security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - run: pip install bandit pip-audit
+      - run: bandit -r src/fulcrum/ -ll
+      - run: pip-audit
+
+  markdown-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: DavidAnson/markdownlint-cli2-action@v19
+
+  config-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for hardcoded secrets
+        run: |
+          if grep -rn "password\|token\|secret\|key" fulcrum.yaml | grep -v '\${' | grep -v '#'; then
+            echo "ERROR: Hardcoded secret found in fulcrum.yaml"
+            exit 1
+          fi
+          if git diff origin/main...HEAD --name-only | grep -E '^\.env$|\.env\.'; then
+            echo "ERROR: .env file included in PR"
+            exit 1
+          fi

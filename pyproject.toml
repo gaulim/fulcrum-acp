@@ -23,6 +23,7 @@ redis = ["redis"]
 dev = [
     "pytest",
     "pytest-asyncio",
+    "httpx",
     "ruff",
     "bandit",
     "pip-audit",

@@ -25,6 +25,7 @@ dev = [
     "pytest",
     "pytest-asyncio",
     "httpx",
+    "fakeredis[lua]",
     "ruff",
     "bandit",
     "pip-audit",

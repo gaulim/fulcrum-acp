@@ -1,0 +1,30 @@
+# === Secrets ===
+.env
+.env.*
+!.env.example
+
+# === Runtime data ===
+.fulcrum/
+*.db
+*.db-wal
+*.db-shm
+logs/
+
+# === Python ===
+__pycache__/
+*.pyc
+.venv/
+dist/
+*.egg-info/
+
+# === OS ===
+.DS_Store
+Thumbs.db
+
+# === IDE ===
+.idea/
+.vscode/
+*.swp
+
+# === bkit ===
+.bkit/

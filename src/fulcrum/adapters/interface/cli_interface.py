@@ -1,0 +1,207 @@
+"""CLI interface adapter — ``flc status``, ``flc send``, ``flc restore``."""
+
+import argparse
+import asyncio
+import logging
+import shutil
+import subprocess
+import sys
+
+from fulcrum.config import load_config
+from fulcrum.ports.interface_port import InterfacePort
+
+logger = logging.getLogger(__name__)
+
+_HEALTHCHECK_TIMEOUT_SEC = 120
+_HEALTHCHECK_POLL_SEC = 5
+
+
+class CLIInterface(InterfacePort):
+    """InterfacePort implementation for the ``flc`` CLI tool.
+
+    Unlike Telegram/WebSocket, the CLI is request-response:
+    one command in, one result out, then exit.
+    """
+
+    async def receive(self) -> str:
+        """Not used — CLI receives via argparse in main.py."""
+        raise NotImplementedError("CLI uses argparse-based receive")
+
+    async def respond(self, message: str) -> None:
+        """Print a message to stdout."""
+        print(message)
+
+    async def run(self, args: argparse.Namespace) -> None:
+        """Dispatch to the appropriate subcommand handler.
+
+        Args:
+            args: Parsed argparse namespace from main.py.
+        """
+        handler = {
+            "status": self._cmd_status,
+            "send": self._cmd_send,
+            "restore": self._cmd_restore,
+        }.get(args.command)
+
+        if handler is None:
+            await self.respond(f"Unknown command: {args.command}")
+            sys.exit(1)
+
+        await handler(args)
+
+    async def _cmd_status(self, _args: argparse.Namespace) -> None:
+        """Show system and agent status from config + persistence."""
+        try:
+            config = load_config()
+        except FileNotFoundError:
+            await self.respond("ERROR: fulcrum.yaml not found")
+            sys.exit(1)
+
+        broker = config["broker"]["adapter"]
+        agents = config.get("agents", [])
+
+        lines = [
+            "Fulcrum ACP Status",
+            f"  broker: {broker}",
+            f"  agents: {len(agents)}",
+        ]
+        for agent in agents:
+            squad = agent.get("squad", "-")
+            model = agent.get("model", "sonnet")
+            ralph = "on" if agent.get("ralph_loop", {}).get("enabled") else "off"
+            lines.append(f"    - {agent['name']}  squad={squad}  model={model}  ralph={ralph}")
+
+        await self.respond("\n".join(lines))
+
+    async def _cmd_send(self, args: argparse.Namespace) -> None:
+        """Send a command to an agent via Dispatch use case."""
+        from fulcrum.adapters.factory import create_adapters
+        from fulcrum.use_cases.dispatch import DispatchCommand
+
+        try:
+            config = load_config()
+        except FileNotFoundError:
+            await self.respond("ERROR: fulcrum.yaml not found")
+            sys.exit(1)
+
+        adapters = create_adapters(config)
+        dispatch = DispatchCommand(
+            message_port=adapters["message_port"],
+            persistence_port=adapters["persistence_port"],
+        )
+
+        payload_parts = args.payload or []
+        raw_input = f"#{args.target} {' '.join(payload_parts)}"
+        command = await dispatch.handle(raw_input)
+
+        await self.respond(
+            f"Dispatched command={command.id}\n"
+            f"  target={command.target_agent}\n"
+            f"  trace_id={command.trace_id}\n"
+            f"  status={command.status.value}"
+        )
+
+    async def _cmd_restore(self, args: argparse.Namespace) -> None:
+        """Restore system: git clone + docker compose up + healthcheck.
+
+        Args:
+            args: Must contain repo_url and compose_file attributes.
+        """
+        repo_url: str = args.repo_url
+        compose_file: str = args.compose_file
+
+        # Step 1: git clone
+        await self.respond(f"Cloning {repo_url} ...")
+        clone_result = await asyncio.to_thread(
+            subprocess.run,
+            ["git", "clone", "--depth", "1", repo_url, "fulcrum-restore"],
+            capture_output=True,
+            text=True,
+        )
+        if clone_result.returncode != 0:
+            await self.respond(f"ERROR: git clone failed\n{clone_result.stderr}")
+            sys.exit(1)
+
+        await self.respond("Clone complete.")
+
+        # Step 2: docker compose up
+        compose_cmd = _detect_compose_command()
+        if compose_cmd is None:
+            await self.respond("ERROR: docker compose not found")
+            sys.exit(1)
+
+        await self.respond("Starting services ...")
+        up_result = await asyncio.to_thread(
+            subprocess.run,
+            [*compose_cmd, "-f", f"fulcrum-restore/{compose_file}", "up", "-d"],
+            capture_output=True,
+            text=True,
+        )
+        if up_result.returncode != 0:
+            await self.respond(f"ERROR: docker compose up failed\n{up_result.stderr}")
+            sys.exit(1)
+
+        await self.respond("Services started.")
+
+        # Step 3: healthcheck
+        await self.respond("Waiting for healthcheck ...")
+        healthy = await _wait_for_health(compose_cmd, compose_file)
+        if healthy:
+            await self.respond("Restore complete. System healthy.")
+        else:
+            await self.respond(
+                f"WARNING: healthcheck timed out after {_HEALTHCHECK_TIMEOUT_SEC}s. "
+                "Services may still be starting."
+            )
+
+
+def _detect_compose_command() -> list[str] | None:
+    """Detect whether ``docker compose`` (v2) or ``docker-compose`` (v1) is available.
+
+    Returns:
+        Command list for compose, or None if neither is found.
+    """
+    if shutil.which("docker"):
+        result = subprocess.run(
+            ["docker", "compose", "version"],
+            capture_output=True,
+            text=True,
+        )
+        if result.returncode == 0:
+            return ["docker", "compose"]
+
+    if shutil.which("docker-compose"):
+        return ["docker-compose"]
+
+    return None
+
+
+async def _wait_for_health(
+    compose_cmd: list[str],
+    compose_file: str,
+) -> bool:
+    """Poll ``docker compose ps`` until all services are healthy or timeout.
+
+    Args:
+        compose_cmd: Docker compose command prefix.
+        compose_file: Path to compose file.
+
+    Returns:
+        True if all services report healthy within the timeout.
+    """
+    elapsed = 0
+    while elapsed < _HEALTHCHECK_TIMEOUT_SEC:
+        result = await asyncio.to_thread(
+            subprocess.run,
+            [*compose_cmd, "-f", f"fulcrum-restore/{compose_file}", "ps", "--format", "json"],
+            capture_output=True,
+            text=True,
+        )
+        output = result.stdout.strip()
+        if output and '"unhealthy"' not in output and '"starting"' not in output:
+            return True
+
+        await asyncio.sleep(_HEALTHCHECK_POLL_SEC)
+        elapsed += _HEALTHCHECK_POLL_SEC
+
+    return False

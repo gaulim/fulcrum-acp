@@ -19,8 +19,8 @@ Read and follow all rule documents above.
 
 ## Common Commands
 
-- `uv run pytest` — Run all tests
-- `uv run ruff check .` — Lint
-- `uv run ruff format .` — Format
-- `uv run bandit -r src/fulcrum/ -ll` — Security scan
-- `npx markdownlint-cli2 "**/*.md"` — Markdown lint
+- `make ci` — Run all CI checks locally (lint + test + security + markdown + config-check)
+- `make test` — Run all tests
+- `make lint` — Lint check
+- `make format` — Auto-format code
+- `make security` — Security scan (bandit + gitleaks)

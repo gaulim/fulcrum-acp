@@ -13,6 +13,7 @@ authors = [{ name = "Gaulim" }]
 dependencies = [
     "fastapi",
     "uvicorn",
+    "aiofiles",
     "aiosqlite",
     "python-telegram-bot",
     "pyyaml",

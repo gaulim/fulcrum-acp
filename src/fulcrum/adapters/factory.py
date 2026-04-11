@@ -5,7 +5,9 @@ import logging
 from fulcrum.adapters.executor.claude_executor import ClaudeCodeExecutor, ExecutorConfig
 from fulcrum.adapters.executor.supervisor import Supervisor, SupervisorConfig
 from fulcrum.adapters.messaging.sqlite_message import SQLiteMessage
+from fulcrum.adapters.persistence.git_snapshot import GitSnapshot
 from fulcrum.adapters.persistence.sqlite_persistence import SQLitePersistence
+from fulcrum.adapters.workspace.file_workspace import FileWorkspace
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +45,31 @@ def create_adapters(config: dict) -> dict:
         )
         supervisor.register(agent_cfg["name"], agent_cfg.get("squad", "default"), executor)
 
+    # Workspace ports for agents with ralph_loop enabled
+    workspace_ports: dict[str, FileWorkspace] = {}
+    for agent_cfg in config.get("agents", []):
+        ralph_cfg = agent_cfg.get("ralph_loop", {})
+        if ralph_cfg.get("enabled", False):
+            workspace_ports[agent_cfg["name"]] = FileWorkspace(
+                agent_name=agent_cfg["name"],
+                storage=ralph_cfg.get("storage", "external"),
+                worktree=agent_cfg.get("worktree", "."),
+            )
+
+    # GitSnapshot for state.db backup
+    backup_cfg = config.get("backup", {}).get("snapshot", {})
+    git_snapshot = None
+    if backup_cfg.get("enabled", False):
+        git_snapshot = GitSnapshot(
+            db_path=config["broker"]["sqlite"]["path"],
+            interval_min=backup_cfg.get("interval_min", 5),
+            retain_count=backup_cfg.get("retain_count", 48),
+        )
+
     return {
         "message_port": message_port,
         "persistence_port": persistence_port,
         "executor_port": supervisor,
+        "workspace_ports": workspace_ports,
+        "git_snapshot": git_snapshot,
     }

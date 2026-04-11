@@ -236,6 +236,7 @@ dependencies = [
 [package.optional-dependencies]
 dev = [
     { name = "bandit" },
+    { name = "httpx" },
     { name = "pip-audit" },
     { name = "pre-commit" },
     { name = "pytest" },
@@ -251,6 +252,7 @@ requires-dist = [
     { name = "aiosqlite" },
     { name = "bandit", marker = "extra == 'dev'" },
     { name = "fastapi" },
+    { name = "httpx", marker = "extra == 'dev'" },
     { name = "pip-audit", marker = "extra == 'dev'" },
     { name = "pre-commit", marker = "extra == 'dev'" },
     { name = "pytest", marker = "extra == 'dev'" },

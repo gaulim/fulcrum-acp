@@ -23,6 +23,7 @@
 
 ## Pull Requests
 
+- Run `make ci` locally and confirm all checks pass before creating a PR
 - Squash Merge to main
 - Security gate must pass
 - Delete branch after merge

@@ -1,0 +1,3 @@
+skips:
+  - B101  # assert used for testing, not security
+tests: []

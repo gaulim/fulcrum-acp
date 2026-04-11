@@ -1,0 +1,47 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fulcrum-acp"
+version = "0.1.0"
+description = "Agent Control Plane from your palm"
+readme = "README.md"
+requires-python = ">=3.14"
+license = "Apache-2.0"
+authors = [{ name = "Gaulim" }]
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "aiosqlite",
+    "python-telegram-bot",
+    "pyyaml",
+]
+
+[project.optional-dependencies]
+redis = ["redis"]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "bandit",
+    "pip-audit",
+    "pre-commit",
+]
+
+[project.scripts]
+flc = "fulcrum.main:cli_entry"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/fulcrum"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"

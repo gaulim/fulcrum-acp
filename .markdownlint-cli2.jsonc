@@ -1,0 +1,9 @@
+{
+  "gitignore": true,
+  "globs": ["**/*.md"],
+  "ignores": [
+  ],
+  "noInlineConfig": false,
+  "noBanner": true,
+  "noProgress": true
+}

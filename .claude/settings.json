@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Read",
+      "Write",
+      "Bash(uv run *)",
+      "Bash(git *)",
+      "Bash(ruff *)",
+      "Bash(pytest *)",
+      "Bash(bandit *)",
+      "Bash(pre-commit *)",
+      "Bash(docker *)"
+    ],
+    "deny": [
+      "Bash(rm -rf /)*",
+      "Bash(curl * | bash)*"
+    ]
+  }
+}

@@ -17,6 +17,10 @@ __pycache__/
 dist/
 *.egg-info/
 
+# === Test / Build temps ===
+pytest-of-*/
+uv-*.lock
+
 # === OS ===
 .DS_Store
 Thumbs.db

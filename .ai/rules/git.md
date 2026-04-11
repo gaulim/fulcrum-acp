@@ -14,6 +14,8 @@
 - chore: Update config, docs, CI, refactoring
 - test: Add/Modify tests
 - docs: Add/Modify documentation
+- Split commits semantically — one concern per commit
+- Dependency changes (pyproject.toml, uv.lock, etc.) must be a separate commit
 
 ## ADR (Architecture Decision Records)
 

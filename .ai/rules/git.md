@@ -15,6 +15,12 @@
 - test: Add/Modify tests
 - docs: Add/Modify documentation
 
+## ADR (Architecture Decision Records)
+
+- Record when: trade-off exists and alternative choices were also reasonable
+- Skip when: change is self-evident (DRY refactor, rename, typo) or has no architectural impact
+- Location: `docs/adr/NNN-title.md` (use 000-template.md)
+
 ## Pull Requests
 
 - Squash Merge to main

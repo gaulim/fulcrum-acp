@@ -15,6 +15,9 @@ def cli_entry() -> None:
     )
     sub = parser.add_subparsers(dest="command")
 
+    # flc serve
+    sub.add_parser("serve", help="Start the Fulcrum server (API + Telegram + Supervisor)")
+
     # flc status
     sub.add_parser("status", help="Show system and agent status")
 
@@ -38,5 +41,10 @@ def cli_entry() -> None:
         parser.print_help()
         sys.exit(1)
 
-    cli = CLIInterface()
-    asyncio.run(cli.run(args))
+    if args.command == "serve":
+        from fulcrum.server import run_server
+
+        asyncio.run(run_server())
+    else:
+        cli = CLIInterface()
+        asyncio.run(cli.run(args))

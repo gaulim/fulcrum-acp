@@ -1,5 +1,14 @@
-"""Entry point for `python -m fulcrum` execution."""
+"""Entry point for ``python -m fulcrum`` — starts the server by default."""
 
-from fulcrum.main import cli_entry
+import asyncio
+import sys
 
-cli_entry()
+# If no args given, default to serve mode
+if len(sys.argv) == 1:
+    from fulcrum.server import run_server
+
+    asyncio.run(run_server())
+else:
+    from fulcrum.main import cli_entry
+
+    cli_entry()

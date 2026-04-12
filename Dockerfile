@@ -3,7 +3,7 @@ FROM python:3.14-slim AS builder
 
 WORKDIR /app
 
-COPY pyproject.toml uv.lock* ./
+COPY pyproject.toml README.md uv.lock* ./
 COPY src/ src/
 
 RUN pip install --no-cache-dir uv \

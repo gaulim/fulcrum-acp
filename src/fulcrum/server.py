@@ -28,6 +28,9 @@ async def run_server() -> None:
         level=logging.INFO,
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
+    # Suppress noisy polling logs
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("telegram.ext").setLevel(logging.WARNING)
 
     config = load_config()
     adapters = create_adapters(config)

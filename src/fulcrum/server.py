@@ -10,8 +10,10 @@ from fulcrum.adapters.factory import create_adapters
 from fulcrum.adapters.interface.telegram_interface import TelegramInterface
 from fulcrum.adapters.interface.websocket_interface import create_app
 from fulcrum.config import load_config
+from fulcrum.domain.command import Command, CommandStatus
 from fulcrum.use_cases.dispatch import DispatchCommand
 from fulcrum.use_cases.observe import ObserveAgents
+from fulcrum.use_cases.orchestrate import OrchestrateAgent
 
 logger = logging.getLogger(__name__)
 
@@ -22,6 +24,7 @@ async def run_server() -> None:
     Starts:
     - FastAPI gateway (HTTP + WebSocket)
     - Telegram bot (if enabled)
+    - Orchestration loop (subscribe -> execute -> result)
     - Health-check observer loop
     """
     logging.basicConfig(
@@ -35,14 +38,24 @@ async def run_server() -> None:
     config = load_config()
     adapters = create_adapters(config)
 
+    message_port = adapters["message_port"]
+    persistence_port = adapters["persistence_port"]
+    supervisor = adapters["executor_port"]
+
     dispatch = DispatchCommand(
-        message_port=adapters["message_port"],
-        persistence_port=adapters["persistence_port"],
+        message_port=message_port,
+        persistence_port=persistence_port,
+    )
+
+    orchestrate = OrchestrateAgent(
+        message_port=message_port,
+        executor_port=supervisor,
+        persistence_port=persistence_port,
     )
 
     # Observer for agent health monitoring
     observer = ObserveAgents(
-        persistence=adapters["persistence_port"],
+        persistence=persistence_port,
         heartbeat_interval_sec=config.get("supervisor", {}).get("heartbeat_interval_sec", 15),
     )
     for agent_cfg in config.get("agents", []):
@@ -65,6 +78,20 @@ async def run_server() -> None:
     if telegram_cfg.get("enabled", False):
         telegram = TelegramInterface(telegram_cfg, dispatch)
 
+    # Orchestration callback — executes command and delivers result
+    async def _on_command(command: Command) -> None:
+        logger.info(
+            "orchestrating command=%s agent=%s",
+            command.id[:8],
+            command.target_agent,
+        )
+        await orchestrate.handle_command(command)
+
+        if command.status == CommandStatus.DONE and telegram:
+            await telegram.deliver_result(command.id, command.result or "(no output)")
+        elif command.status == CommandStatus.FAILED and telegram:
+            await telegram.deliver_result(command.id, f"FAILED: {command.error or 'unknown'}")
+
     # Shutdown event
     stop = asyncio.Event()
 
@@ -82,10 +109,21 @@ async def run_server() -> None:
         await telegram.start()
         logger.info("Telegram bot started")
 
+    # Start subscribe loops for each agent
+    agent_names = [a["name"] for a in config.get("agents", [])]
     tasks = [
         asyncio.create_task(uvi_server.serve(), name="uvicorn"),
         asyncio.create_task(observer.run_loop(), name="observer"),
     ]
+    for name in agent_names:
+        tasks.append(
+            asyncio.create_task(
+                message_port.subscribe(f"agent:{name}", _on_command),
+                name=f"subscribe:{name}",
+            )
+        )
+
+    logger.info("orchestration loops started for agents=%s", agent_names)
 
     # Wait for shutdown signal
     await stop.wait()
@@ -96,13 +134,11 @@ async def run_server() -> None:
     if telegram:
         await telegram.stop()
 
-    # Cancel remaining tasks and wait for them to finish
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
 
-    # Close adapter connections (prevents dangling aiosqlite threads)
-    await adapters["message_port"].close()
-    await adapters["persistence_port"].close()
+    await message_port.close()
+    await persistence_port.close()
 
     logger.info("Fulcrum ACP stopped")

@@ -82,7 +82,7 @@ class TestCommandFlowE2E:
         assert saved_cmd.target_agent == "reviewer"
 
     @pytest.mark.asyncio
-    async def test_default_agent_routing(self, app, message_port: AsyncMock) -> None:
+    async def test_bare_text_returns_400(self, app, message_port: AsyncMock) -> None:
         body = b'{"text": "do something"}'
         headers = _sign(body)
         headers["Content-Type"] = "application/json"
@@ -90,9 +90,8 @@ class TestCommandFlowE2E:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             resp = await client.post("/api/command", content=body, headers=headers)
 
-        assert resp.status_code == 202
-        channel = message_port.publish.call_args[0][0]
-        assert channel == "agent:coder"
+        assert resp.status_code == 400
+        assert "missing agent prefix" in resp.json()["detail"]
 
     @pytest.mark.asyncio
     async def test_auth_rejected_without_signature(self, app) -> None:

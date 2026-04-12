@@ -10,10 +10,7 @@ from fulcrum.ports.persistence_port import PersistencePort
 logger = logging.getLogger(__name__)
 
 # Pattern: #agent_name followed by the command payload
-_AGENT_RE = re.compile(r"^#(\w+)\s+(.+)", re.DOTALL)
-
-# Default agent when no #agent prefix is found
-DEFAULT_AGENT = "coder"
+_AGENT_RE = re.compile(r"^#([\w-]+)\s+(.+)", re.DOTALL)
 
 
 class DispatchCommand:
@@ -21,7 +18,7 @@ class DispatchCommand:
 
     Routing rules (deterministic):
     - ``#agent_name payload`` -> route to *agent_name*
-    - bare text -> route to DEFAULT_AGENT
+    - bare text -> raise ValueError (agent prefix required)
     """
 
     def __init__(
@@ -75,4 +72,4 @@ class DispatchCommand:
         match = _AGENT_RE.match(text)
         if match:
             return match.group(1), match.group(2).strip()
-        return DEFAULT_AGENT, text
+        raise ValueError("missing agent prefix: use #agent_name command")

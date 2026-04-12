@@ -137,11 +137,11 @@ class TestMessageDispatch:
         assert "command_id" in reply
 
     @pytest.mark.asyncio
-    async def test_bare_text_dispatches_to_default(self, tg) -> None:
+    async def test_bare_text_returns_error(self, tg) -> None:
         update = _make_update("analyze this")
         await tg._on_message(update, _make_context())
         reply = update.message.reply_text.call_args[0][0]
-        assert "command_id" in reply
+        assert "Error" in reply
 
     @pytest.mark.asyncio
     async def test_empty_text_returns_error(self, tg) -> None:

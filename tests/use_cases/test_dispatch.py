@@ -7,7 +7,7 @@ import pytest
 from fulcrum.domain.command import CommandStatus
 from fulcrum.ports.message_port import MessagePort
 from fulcrum.ports.persistence_port import PersistencePort
-from fulcrum.use_cases.dispatch import DEFAULT_AGENT, DispatchCommand
+from fulcrum.use_cases.dispatch import DispatchCommand
 
 
 @pytest.fixture
@@ -35,9 +35,9 @@ class TestParseRouting:
         assert cmd.payload == "fix the bug"
 
     @pytest.mark.asyncio
-    async def test_bare_text_routes_to_default_agent(self, dispatcher: DispatchCommand) -> None:
-        cmd = await dispatcher.handle("analyze this project")
-        assert cmd.target_agent == DEFAULT_AGENT
+    async def test_bare_text_raises_value_error(self, dispatcher: DispatchCommand) -> None:
+        with pytest.raises(ValueError, match="missing agent prefix"):
+            await dispatcher.handle("analyze this project")
 
     @pytest.mark.asyncio
     async def test_hash_prefix_with_underscore_agent(self, dispatcher: DispatchCommand) -> None:

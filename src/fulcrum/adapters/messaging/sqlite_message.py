@@ -40,7 +40,10 @@ class SQLiteMessage(MessagePort):
             """INSERT INTO commands
                (id, target_agent, payload, status, created_at, trace_id,
                 result, error, retry_count, max_retries, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                   status = excluded.status,
+                   updated_at = excluded.updated_at""",
             (
                 command.id,
                 command.target_agent,

@@ -70,17 +70,14 @@ class TestCLIStatus:
 class TestCLISend:
     @pytest.mark.asyncio
     async def test_send_dispatches_command(self, cli, fulcrum_config, capsys) -> None:
-        mock_adapters = {
-            "message_port": AsyncMock(),
-            "persistence_port": AsyncMock(),
-        }
+        mock_msg = AsyncMock()
         args = argparse.Namespace(command="send", target="coder", payload=["fix", "the", "bug"])
 
         load_cfg = "fulcrum.adapters.interface.cli_interface.load_config"
-        factory = "fulcrum.adapters.factory.create_adapters"
+        sqlite_msg = "fulcrum.adapters.messaging.sqlite_message.SQLiteMessage"
         with (
             patch(load_cfg, return_value=fulcrum_config),
-            patch(factory, return_value=mock_adapters),
+            patch(sqlite_msg, return_value=mock_msg),
         ):
             await cli._cmd_send(args)
 
@@ -88,20 +85,18 @@ class TestCLISend:
         assert "Dispatched command=" in captured.out
         assert "target=coder" in captured.out
         assert "status=DISPATCHED" in captured.out
+        mock_msg.publish.assert_called_once()
 
     @pytest.mark.asyncio
     async def test_send_empty_payload(self, cli, fulcrum_config, capsys) -> None:
-        mock_adapters = {
-            "message_port": AsyncMock(),
-            "persistence_port": AsyncMock(),
-        }
+        mock_msg = AsyncMock()
         args = argparse.Namespace(command="send", target="coder", payload=["hello"])
 
         load_cfg = "fulcrum.adapters.interface.cli_interface.load_config"
-        factory = "fulcrum.adapters.factory.create_adapters"
+        sqlite_msg = "fulcrum.adapters.messaging.sqlite_message.SQLiteMessage"
         with (
             patch(load_cfg, return_value=fulcrum_config),
-            patch(factory, return_value=mock_adapters),
+            patch(sqlite_msg, return_value=mock_msg),
         ):
             await cli._cmd_send(args)
 

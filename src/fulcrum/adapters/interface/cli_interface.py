@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from fulcrum.config import load_config
+from fulcrum.domain.command import CommandStatus
 from fulcrum.ports.interface_port import InterfacePort
 
 logger = logging.getLogger(__name__)
@@ -74,9 +75,14 @@ class CLIInterface(InterfacePort):
         await self.respond("\n".join(lines))
 
     async def _cmd_send(self, args: argparse.Namespace) -> None:
-        """Send a command to an agent via Dispatch use case."""
-        from fulcrum.adapters.factory import create_adapters
-        from fulcrum.use_cases.dispatch import DispatchCommand
+        """Send a command to an agent via the configured message adapter.
+
+        Creates a Command directly and publishes it through the message port,
+        avoiding dual-connection issues when persistence and messaging share
+        the same SQLite database.
+        """
+        from fulcrum.adapters.messaging.sqlite_message import SQLiteMessage
+        from fulcrum.domain.command import Command
 
         try:
             config = load_config()
@@ -84,15 +90,24 @@ class CLIInterface(InterfacePort):
             await self.respond("ERROR: fulcrum.yaml not found")
             sys.exit(1)
 
-        adapters = create_adapters(config)
-        dispatch = DispatchCommand(
-            message_port=adapters["message_port"],
-            persistence_port=adapters["persistence_port"],
-        )
-
         payload_parts = args.payload or []
-        raw_input = f"#{args.target} {' '.join(payload_parts)}"
-        command = await dispatch.handle(raw_input)
+        payload = " ".join(payload_parts)
+        command = Command.create(target=args.target, payload=payload)
+
+        adapter_type = config["broker"]["adapter"]
+        if adapter_type == "sqlite":
+            message_port = SQLiteMessage(config["broker"]["sqlite"])
+        elif adapter_type == "redis":
+            from fulcrum.adapters.messaging.redis_message import RedisMessage
+
+            message_port = RedisMessage(config["broker"]["redis"])
+        else:
+            await self.respond(f"ERROR: Unknown broker adapter: {adapter_type}")
+            sys.exit(1)
+
+        command.transition_to(CommandStatus.DISPATCHED)
+        await message_port.publish(f"agent:{args.target}", command)
+        await message_port.close()
 
         await self.respond(
             f"Dispatched command={command.id}\n"

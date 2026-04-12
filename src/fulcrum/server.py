@@ -75,20 +75,31 @@ async def run_server() -> None:
 
     logger.info("Fulcrum ACP starting")
 
-    async with asyncio.TaskGroup() as tg:
-        tg.create_task(uvi_server.serve())
+    if telegram:
+        await telegram.start()
+        logger.info("Telegram bot started")
 
-        if telegram:
-            await telegram.start()
-            logger.info("Telegram bot started")
+    tasks = [
+        asyncio.create_task(uvi_server.serve(), name="uvicorn"),
+        asyncio.create_task(observer.run_loop(), name="observer"),
+    ]
 
-        tg.create_task(observer.run_loop())
+    # Wait for shutdown signal
+    await stop.wait()
 
-        # Wait for shutdown signal
-        await stop.wait()
+    logger.info("Fulcrum ACP shutting down")
+    observer.stop()
+    uvi_server.should_exit = True
+    if telegram:
+        await telegram.stop()
 
-        logger.info("Fulcrum ACP shutting down")
-        observer.stop()
-        uvi_server.should_exit = True
-        if telegram:
-            await telegram.stop()
+    # Cancel remaining tasks and wait for them to finish
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+    # Close adapter connections (prevents dangling aiosqlite threads)
+    await adapters["message_port"].close()
+    await adapters["persistence_port"].close()
+
+    logger.info("Fulcrum ACP stopped")

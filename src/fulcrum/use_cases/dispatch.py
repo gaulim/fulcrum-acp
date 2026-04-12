@@ -59,9 +59,9 @@ class DispatchCommand:
         )
 
         await self._persistence.save_command(command)
+        await self._messages.publish(f"agent:{target}", command)
 
         command.transition_to(CommandStatus.DISPATCHED)
-        await self._messages.publish(f"agent:{target}", command)
 
         return command
 

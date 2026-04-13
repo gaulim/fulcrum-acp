@@ -56,7 +56,7 @@ class SupervisedAgent:
         )
 
 
-class Supervisor:
+class Supervisor(ExecutorPort):
     """Supervise agent execution with auto-restart on failure."""
 
     def __init__(self, config: SupervisorConfig | None = None) -> None:
@@ -96,20 +96,20 @@ class Supervisor:
         """Return status of all supervised agents."""
         return [agent.to_status() for agent in self._agents.values()]
 
-    async def execute(self, name: str, command: Command) -> str:
+    async def execute(self, command: Command) -> str:
         """Execute a command through a supervised agent with auto-retry.
 
-        Args:
-            name: The agent name to execute with.
-            command: The command to execute.
+        Routes to the agent identified by ``command.target_agent``.
 
         Returns:
             Execution result string.
 
         Raises:
-            KeyError: If the agent is not registered.
-            SupervisorError: If max restarts exceeded.
+            SupervisorError: If the agent is not registered or max restarts exceeded.
         """
+        name = command.target_agent
+        if name not in self._agents:
+            raise SupervisorError(f"agent not registered: {name}")
         agent = self._agents[name]
         agent.current_command_id = command.id
         agent.last_heartbeat = datetime.now(UTC).isoformat()
@@ -155,3 +155,9 @@ class Supervisor:
         raise SupervisorError(
             f"agent {agent.name} exceeded max restarts ({self._config.max_restarts})"
         ) from last_error
+
+    async def reset_session(self, agent_name: str) -> None:
+        """Delegate session reset to the agent's executor."""
+        if agent_name not in self._agents:
+            return
+        await self._agents[agent_name].executor.reset_session(agent_name)

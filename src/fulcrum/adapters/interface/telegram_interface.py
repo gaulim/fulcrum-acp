@@ -86,7 +86,11 @@ class TelegramInterface(InterfacePort):
         if not self._is_allowed(update.effective_chat.id):
             return
 
-        text = update.message.text
+        msg = update.message or update.edited_message
+        if msg is None or msg.text is None:
+            return
+
+        text = msg.text
         logger.info("telegram message from chat=%d", update.effective_chat.id)
 
         try:
@@ -99,16 +103,17 @@ class TelegramInterface(InterfacePort):
             )
             await self._send_response(update, reply)
         except ValueError as exc:
-            await update.message.reply_text(f"Error: {exc}")
+            await msg.reply_text(f"Error: {exc}")
 
     async def _send_response(self, update: Update, text: str) -> None:
         """Send a response, using file attachment if too long."""
+        msg = update.message or update.edited_message
         if len(text) <= _MAX_MESSAGE_LENGTH:
-            await update.message.reply_text(text)
+            await msg.reply_text(text)
         else:
             buf = io.BytesIO(text.encode("utf-8"))
             buf.name = "result.txt"
-            await update.message.reply_document(
+            await msg.reply_document(
                 document=buf,
                 caption="Result too long — see attached file.",
             )

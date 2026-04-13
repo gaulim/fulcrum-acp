@@ -2,6 +2,7 @@
 
 import logging
 
+from fulcrum.ports.executor_port import ExecutorPort
 from fulcrum.ports.workspace_port import WorkspacePort
 
 logger = logging.getLogger(__name__)
@@ -14,8 +15,13 @@ class RecoverAgent:
     iteration counts and forcing session resets at configurable thresholds.
     """
 
-    def __init__(self, workspace: WorkspacePort) -> None:
+    def __init__(
+        self,
+        workspace: WorkspacePort,
+        executor: ExecutorPort | None = None,
+    ) -> None:
         self._workspace = workspace
+        self._executor = executor
 
     async def checkpoint_if_needed(self, agent_config: dict) -> bool:
         """Check iteration count and create checkpoint if threshold reached.
@@ -47,6 +53,13 @@ class RecoverAgent:
                 },
             )
             await self._workspace.set_iteration_count(0)
+
+            # Intentional session reset — clear Claude Code conversation context
+            agent_name = agent_config.get("name", "")
+            if self._executor and agent_name:
+                await self._executor.reset_session(agent_name)
+                logger.info("session reset for agent=%s", agent_name)
+
             logger.info(
                 "ralph loop reset iteration=%d threshold=%d",
                 iteration,

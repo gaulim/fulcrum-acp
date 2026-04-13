@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock
 import pytest
 
 from fulcrum.domain.command import Command, CommandStatus
-from fulcrum.domain.exceptions import ExecutionError, ExecutionTimeout
+from fulcrum.domain.exceptions import ExecutionError, ExecutionTimeout, SupervisorError
 from fulcrum.ports.executor_port import ExecutorPort
 from fulcrum.ports.message_port import MessagePort
 from fulcrum.ports.persistence_port import PersistencePort
@@ -163,3 +163,15 @@ class TestHandleCommandFailure:
         executor_port.execute.side_effect = ExecutionError("boom")
         await orchestrator.handle_command(dispatched_command)
         assert dispatched_command.error == "boom"
+
+    @pytest.mark.asyncio
+    async def test_transitions_to_failed_on_supervisor_error(
+        self,
+        orchestrator: OrchestrateAgent,
+        executor_port: AsyncMock,
+        dispatched_command: Command,
+    ) -> None:
+        executor_port.execute.side_effect = SupervisorError("agent not registered: x")
+        await orchestrator.handle_command(dispatched_command)
+        assert dispatched_command.status == CommandStatus.FAILED
+        assert dispatched_command.error == "agent not registered: x"

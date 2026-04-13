@@ -3,6 +3,7 @@
 import json
 import logging
 from datetime import UTC, datetime
+from pathlib import Path
 
 import aiosqlite
 
@@ -24,6 +25,7 @@ class SQLitePersistence(PersistencePort):
     async def _ensure_db(self) -> aiosqlite.Connection:
         """Lazily open the database connection and create the schema."""
         if self._db is None:
+            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
             self._db = await aiosqlite.connect(self._db_path)
             await self._db.execute("PRAGMA journal_mode=WAL")
             await self._db.executescript(SCHEMA)
@@ -92,8 +94,8 @@ class SQLitePersistence(PersistencePort):
         await db.execute(
             """INSERT INTO agent_status
                (name, squad, status, last_heartbeat, current_command_id,
-                iteration_count, total_commands_processed, total_failures)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                iteration_count, total_commands_processed, total_failures, session_id)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(name) DO UPDATE SET
                    squad = excluded.squad,
                    status = excluded.status,
@@ -101,7 +103,8 @@ class SQLitePersistence(PersistencePort):
                    current_command_id = excluded.current_command_id,
                    iteration_count = excluded.iteration_count,
                    total_commands_processed = excluded.total_commands_processed,
-                   total_failures = excluded.total_failures""",
+                   total_failures = excluded.total_failures,
+                   session_id = excluded.session_id""",
             (
                 status.name,
                 status.squad,
@@ -111,6 +114,7 @@ class SQLitePersistence(PersistencePort):
                 status.iteration_count,
                 status.total_commands_processed,
                 status.total_failures,
+                status.session_id,
             ),
         )
         await db.commit()
@@ -120,7 +124,8 @@ class SQLitePersistence(PersistencePort):
         db = await self._ensure_db()
         async with db.execute(
             """SELECT name, squad, status, last_heartbeat, current_command_id,
-                      iteration_count, total_commands_processed, total_failures
+                      iteration_count, total_commands_processed, total_failures,
+                      session_id
                FROM agent_status WHERE name = ?""",
             (agent_name,),
         ) as cursor:
@@ -136,6 +141,7 @@ class SQLitePersistence(PersistencePort):
             iteration_count=row[5],
             total_commands_processed=row[6],
             total_failures=row[7],
+            session_id=row[8],
         )
 
     async def store_kv(self, key: str, value: dict, ttl: int = 0) -> None:

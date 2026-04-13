@@ -88,7 +88,10 @@ class RedisMessage(MessagePort):
                         # Acknowledge the message
                         await r.xack(stream_key, self._consumer_group, msg_id)
 
-                        await callback(command)
+                        try:
+                            await callback(command)
+                        except Exception:
+                            logger.exception("callback error command=%s", command.id)
 
             await asyncio.sleep(0)  # yield to event loop
 

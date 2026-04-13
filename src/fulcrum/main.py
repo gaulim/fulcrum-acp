@@ -4,11 +4,14 @@ import argparse
 import asyncio
 import sys
 
+from dotenv import load_dotenv
+
 from fulcrum.adapters.interface.cli_interface import CLIInterface
 
 
 def cli_entry() -> None:
     """Parse arguments and dispatch to the appropriate CLI subcommand."""
+    load_dotenv()
     parser = argparse.ArgumentParser(
         prog="flc",
         description="Fulcrum ACP — Agent Control Plane CLI",

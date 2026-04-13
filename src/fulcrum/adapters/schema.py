@@ -23,7 +23,8 @@ CREATE TABLE IF NOT EXISTS agent_status (
     current_command_id TEXT,
     iteration_count INTEGER DEFAULT 0,
     total_commands_processed INTEGER DEFAULT 0,
-    total_failures INTEGER DEFAULT 0
+    total_failures INTEGER DEFAULT 0,
+    session_id TEXT
 );
 
 CREATE TABLE IF NOT EXISTS kv_store (

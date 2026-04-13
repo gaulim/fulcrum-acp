@@ -15,3 +15,4 @@ class AgentStatus:
     iteration_count: int
     total_commands_processed: int
     total_failures: int
+    session_id: str | None = None

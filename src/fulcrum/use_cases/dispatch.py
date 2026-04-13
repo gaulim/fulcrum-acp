@@ -25,9 +25,11 @@ class DispatchCommand:
         self,
         message_port: MessagePort,
         persistence_port: PersistencePort,
+        known_agents: set[str] | None = None,
     ) -> None:
         self._messages = message_port
         self._persistence = persistence_port
+        self._known_agents = known_agents or set()
 
     async def handle(self, raw_input: str) -> Command:
         """Parse raw user input into a Command and dispatch it.
@@ -46,6 +48,12 @@ class DispatchCommand:
             raise ValueError("empty command")
 
         target, payload = self._parse(text)
+
+        if self._known_agents and target not in self._known_agents:
+            raise ValueError(
+                f"unknown agent: {target} (available: {', '.join(sorted(self._known_agents))})"
+            )
+
         command = Command.create(target=target, payload=payload)
 
         logger.info(

@@ -87,3 +87,26 @@ class TestDispatchLifecycle:
     async def test_multiline_payload_preserved(self, dispatcher: DispatchCommand) -> None:
         cmd = await dispatcher.handle("#coder line1\nline2\nline3")
         assert "line1\nline2\nline3" in cmd.payload
+
+
+class TestUnknownAgentValidation:
+    @pytest.mark.asyncio
+    async def test_unknown_agent_raises_value_error(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents={"alpha", "beta"})
+        with pytest.raises(ValueError, match="unknown agent: coder"):
+            await dispatch.handle("#coder do it")
+
+    @pytest.mark.asyncio
+    async def test_known_agent_passes(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents={"coder"})
+        cmd = await dispatch.handle("#coder do it")
+        assert cmd.target_agent == "coder"
+
+    @pytest.mark.asyncio
+    async def test_no_known_agents_skips_validation(self, dispatcher: DispatchCommand) -> None:
+        cmd = await dispatcher.handle("#anyone do it")
+        assert cmd.target_agent == "anyone"

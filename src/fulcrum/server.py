@@ -42,9 +42,12 @@ async def run_server() -> None:
     persistence_port = adapters["persistence_port"]
     supervisor = adapters["executor_port"]
 
+    agent_names = {a["name"] for a in config.get("agents", [])}
+
     dispatch = DispatchCommand(
         message_port=message_port,
         persistence_port=persistence_port,
+        known_agents=agent_names,
     )
 
     orchestrate = OrchestrateAgent(
@@ -110,7 +113,6 @@ async def run_server() -> None:
         logger.info("Telegram bot started")
 
     # Start subscribe loops for each agent
-    agent_names = [a["name"] for a in config.get("agents", [])]
     tasks = [
         asyncio.create_task(uvi_server.serve(), name="uvicorn"),
         asyncio.create_task(observer.run_loop(), name="observer"),

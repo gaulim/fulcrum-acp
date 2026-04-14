@@ -1,6 +1,7 @@
 services:
   fulcrum:
     build: .
+    image: fulcrum-acp:latest
     container_name: fulcrum-acp
     restart: unless-stopped
     ports:

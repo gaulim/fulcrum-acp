@@ -23,7 +23,7 @@ WORKDIR /app
 COPY --from=builder /usr/local/lib/python3.14/site-packages /usr/local/lib/python3.14/site-packages
 COPY --from=builder /usr/local/bin/flc /usr/local/bin/flc
 COPY src/ src/
-COPY fulcrum.yaml fulcrum.yaml
+COPY fulcrum.docker.yaml fulcrum.yaml
 
 ENV FULCRUM_HOME=/app/data
 RUN mkdir -p /app/data /app/logs && chown -R fulcrum:fulcrum /app

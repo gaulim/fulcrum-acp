@@ -33,6 +33,6 @@ USER fulcrum
 EXPOSE 8443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8443/health')"]
+    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8443/api/health')"]
 
 ENTRYPOINT ["python", "-m", "fulcrum"]

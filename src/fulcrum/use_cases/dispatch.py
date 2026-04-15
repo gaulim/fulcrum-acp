@@ -31,6 +31,14 @@ class DispatchCommand:
         self._persistence = persistence_port
         self._known_agents = known_agents or set()
 
+    def register_agent(self, name: str) -> None:
+        """Add an agent to the known agents set."""
+        self._known_agents.add(name)
+
+    def unregister_agent(self, name: str) -> None:
+        """Remove an agent from the known agents set."""
+        self._known_agents.discard(name)
+
     async def handle(self, raw_input: str) -> Command:
         """Parse raw user input into a Command and dispatch it.
 

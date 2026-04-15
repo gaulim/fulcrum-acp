@@ -84,6 +84,23 @@ class Supervisor(ExecutorPort):
         )
         logger.info("registered agent=%s squad=%s", name, squad)
 
+    def unregister(self, name: str) -> None:
+        """Remove an agent from supervision.
+
+        Args:
+            name: Agent identifier to remove.
+
+        Raises:
+            SupervisorError: If agent is not registered or currently executing.
+        """
+        if name not in self._agents:
+            raise SupervisorError(f"agent not registered: {name}")
+        agent = self._agents[name]
+        if agent.current_command_id is not None:
+            raise SupervisorError(f"agent {name} is currently executing")
+        del self._agents[name]
+        logger.info("unregistered agent=%s", name)
+
     def get_status(self, name: str) -> AgentStatus:
         """Get the current status of a supervised agent.
 

@@ -110,3 +110,34 @@ class TestUnknownAgentValidation:
     async def test_no_known_agents_skips_validation(self, dispatcher: DispatchCommand) -> None:
         cmd = await dispatcher.handle("#anyone do it")
         assert cmd.target_agent == "anyone"
+
+
+class TestDynamicRegistration:
+    def test_register_agent_adds_to_known(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents=set())
+        dispatch.register_agent("alpha")
+        assert "alpha" in dispatch._known_agents
+
+    def test_unregister_agent_removes_from_known(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents={"alpha"})
+        dispatch.unregister_agent("alpha")
+        assert "alpha" not in dispatch._known_agents
+
+    def test_unregister_nonexistent_is_noop(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents=set())
+        dispatch.unregister_agent("ghost")  # should not raise
+
+    @pytest.mark.asyncio
+    async def test_registered_agent_dispatches(
+        self, message_port: AsyncMock, persistence_port: AsyncMock
+    ) -> None:
+        dispatch = DispatchCommand(message_port, persistence_port, known_agents=set())
+        dispatch.register_agent("alpha")
+        cmd = await dispatch.handle("#alpha do it")
+        assert cmd.target_agent == "alpha"

@@ -64,6 +64,37 @@ class TestSupervisorRegistration:
         assert len(sup.list_agents()) == 2
 
 
+class TestSupervisorUnregister:
+    def test_unregister_removes_agent(self) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        sup.unregister("alpha")
+        assert len(sup.list_agents()) == 0
+
+    def test_unregister_unknown_raises(self) -> None:
+        sup = Supervisor()
+        with pytest.raises(SupervisorError, match="not registered"):
+            sup.unregister("ghost")
+
+    @pytest.mark.asyncio
+    async def test_unregister_while_executing_raises(self, command: Command) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        # Simulate executing state
+        sup._agents["alpha"].current_command_id = "cmd-123"
+        with pytest.raises(SupervisorError, match="currently executing"):
+            sup.unregister("alpha")
+
+    def test_unregister_then_reregister(self) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        sup.unregister("alpha")
+        sup.register("alpha", "squad-2", FakeExecutor())
+        agents = sup.list_agents()
+        assert len(agents) == 1
+        assert agents[0].squad == "squad-2"
+
+
 class TestSupervisorExecution:
     @pytest.mark.asyncio
     async def test_successful_execution(self, command: Command) -> None:

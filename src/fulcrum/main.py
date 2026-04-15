@@ -38,6 +38,18 @@ def cli_entry() -> None:
         help="Docker Compose file path (default: docker-compose.yaml)",
     )
 
+    # flc agent {list,add,remove}
+    agent_parser = sub.add_parser("agent", help="Manage agents at runtime")
+    agent_sub = agent_parser.add_subparsers(dest="agent_action")
+    agent_sub.add_parser("list", help="List registered agents")
+    add_parser = agent_sub.add_parser("add", help="Add a new agent")
+    add_parser.add_argument("name", help="Agent name")
+    add_parser.add_argument("--squad", default="default", help="Squad name")
+    add_parser.add_argument("--model", default="sonnet", help="Model (sonnet/opus)")
+    add_parser.add_argument("--worktree", default=".", help="Working directory")
+    rm_parser = agent_sub.add_parser("remove", help="Remove an agent")
+    rm_parser.add_argument("name", help="Agent name to remove")
+
     args = parser.parse_args()
 
     if args.command is None:
@@ -48,6 +60,9 @@ def cli_entry() -> None:
         from fulcrum.server import run_server
 
         asyncio.run(run_server())
+    elif args.command == "agent" and args.agent_action is None:
+        agent_parser.print_help()
+        sys.exit(1)
     else:
         cli = CLIInterface()
         asyncio.run(cli.run(args))

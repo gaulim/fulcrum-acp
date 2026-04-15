@@ -1,4 +1,4 @@
-"""CLI interface adapter — ``flc status``, ``flc send``, ``flc restore``."""
+"""CLI interface adapter — ``flc status``, ``flc send``, ``flc restore``, ``flc agent``."""
 
 import argparse
 import asyncio
@@ -6,6 +6,8 @@ import logging
 import shutil
 import subprocess
 import sys
+
+import httpx
 
 from fulcrum.config import load_config
 from fulcrum.domain.command import CommandStatus
@@ -42,6 +44,7 @@ class CLIInterface(InterfacePort):
             "status": self._cmd_status,
             "send": self._cmd_send,
             "restore": self._cmd_restore,
+            "agent": self._cmd_agent,
         }.get(args.command)
 
         if handler is None:
@@ -116,6 +119,66 @@ class CLIInterface(InterfacePort):
             f"  status={command.status.value}"
         )
 
+    async def _cmd_agent(self, args: argparse.Namespace) -> None:
+        """Manage agents via the REST API (server must be running)."""
+        try:
+            config = load_config()
+        except FileNotFoundError:
+            await self.respond("ERROR: fulcrum.yaml not found")
+            sys.exit(1)
+
+        gateway = config.get("gateway", {})
+        base = f"http://{gateway.get('host', '127.0.0.1')}:{gateway.get('port', 8443)}"
+        client = _create_api_client(base)
+
+        action = args.agent_action
+        try:
+            if action == "list":
+                resp = await client.get("/api/agents")
+                resp.raise_for_status()
+                agents = resp.json()
+                if not agents:
+                    await self.respond("No agents registered.")
+                    return
+                lines = [f"{'NAME':<16} {'SQUAD':<16} {'MODEL':<8}"]
+                for a in agents:
+                    lines.append(
+                        f"{a['name']:<16} {a.get('squad', '-'):<16} {a.get('model', '-'):<8}"
+                    )
+                await self.respond("\n".join(lines))
+
+            elif action == "add":
+                body = {
+                    "name": args.name,
+                    "squad": args.squad,
+                    "model": args.model,
+                    "worktree": args.worktree,
+                }
+                resp = await client.post("/api/agents", json=body)
+                if resp.status_code == 201:
+                    await self.respond(f"Agent '{args.name}' added.")
+                elif resp.status_code == 409:
+                    await self.respond(f"ERROR: {resp.json().get('detail', 'conflict')}")
+                    sys.exit(1)
+                else:
+                    resp.raise_for_status()
+
+            elif action == "remove":
+                resp = await client.delete(f"/api/agents/{args.name}")
+                if resp.status_code == 200:
+                    await self.respond(f"Agent '{args.name}' removed.")
+                elif resp.status_code == 404:
+                    await self.respond(f"ERROR: agent not found: {args.name}")
+                    sys.exit(1)
+                else:
+                    resp.raise_for_status()
+
+        except httpx.ConnectError:
+            await self.respond("ERROR: cannot connect to server. Is 'flc serve' running?")
+            sys.exit(1)
+        finally:
+            await client.aclose()
+
     async def _cmd_restore(self, args: argparse.Namespace) -> None:
         """Restore system: git clone + docker compose up + healthcheck.
 
@@ -189,6 +252,28 @@ def _detect_compose_command() -> list[str] | None:
         return ["docker-compose"]
 
     return None
+
+
+def _create_api_client(base_url: str) -> httpx.AsyncClient:
+    """Create an httpx client with HMAC auth event hook."""
+    import os
+    import time
+
+    from fulcrum.adapters.auth.hmac_auth import compute_signature
+
+    signing_key = os.environ.get("FULCRUM_HMAC_SECRET", "").encode()
+
+    async def _sign_request(request: httpx.Request) -> None:
+        body = request.content or b""
+        ts = str(int(time.time()))
+        sig = compute_signature(signing_key, ts, body)
+        request.headers["X-Signature"] = sig
+        request.headers["X-Timestamp"] = ts
+
+    return httpx.AsyncClient(
+        base_url=base_url,
+        event_hooks={"request": [_sign_request]},
+    )
 
 
 async def _wait_for_health(

@@ -3,6 +3,7 @@
 import argparse
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from fulcrum.adapters.interface.cli_interface import (
@@ -222,6 +223,156 @@ class TestCLIRun:
     async def test_receive_not_implemented(self, cli) -> None:
         with pytest.raises(NotImplementedError):
             await cli.receive()
+
+
+class TestCLIAgent:
+    @pytest.fixture
+    def mock_client(self):
+        client = AsyncMock(spec=httpx.AsyncClient)
+        client.aclose = AsyncMock()
+        return client
+
+    @pytest.mark.asyncio
+    async def test_agent_list(self, cli, fulcrum_config, mock_client, capsys) -> None:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = [
+            {"name": "a1", "squad": "s1", "model": "opus"},
+        ]
+        mock_resp.raise_for_status = MagicMock()
+        mock_client.get.return_value = mock_resp
+
+        args = argparse.Namespace(command="agent", agent_action="list")
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+        ):
+            await cli._cmd_agent(args)
+
+        captured = capsys.readouterr()
+        assert "a1" in captured.out
+        assert "s1" in captured.out
+
+    @pytest.mark.asyncio
+    async def test_agent_list_empty(self, cli, fulcrum_config, mock_client, capsys) -> None:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.json.return_value = []
+        mock_resp.raise_for_status = MagicMock()
+        mock_client.get.return_value = mock_resp
+
+        args = argparse.Namespace(command="agent", agent_action="list")
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+        ):
+            await cli._cmd_agent(args)
+
+        captured = capsys.readouterr()
+        assert "No agents registered" in captured.out
+
+    @pytest.mark.asyncio
+    async def test_agent_add(self, cli, fulcrum_config, mock_client, capsys) -> None:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 201
+        mock_client.post.return_value = mock_resp
+
+        args = argparse.Namespace(
+            command="agent",
+            agent_action="add",
+            name="new-agent",
+            squad="team",
+            model="opus",
+            worktree="/tmp",
+        )
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+        ):
+            await cli._cmd_agent(args)
+
+        captured = capsys.readouterr()
+        assert "added" in captured.out
+
+    @pytest.mark.asyncio
+    async def test_agent_remove(self, cli, fulcrum_config, mock_client, capsys) -> None:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_client.delete.return_value = mock_resp
+
+        args = argparse.Namespace(command="agent", agent_action="remove", name="old-agent")
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+        ):
+            await cli._cmd_agent(args)
+
+        captured = capsys.readouterr()
+        assert "removed" in captured.out
+
+    @pytest.mark.asyncio
+    async def test_agent_remove_not_found(self, cli, fulcrum_config, mock_client) -> None:
+        mock_resp = MagicMock()
+        mock_resp.status_code = 404
+        mock_client.delete.return_value = mock_resp
+
+        args = argparse.Namespace(command="agent", agent_action="remove", name="ghost")
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+            pytest.raises(SystemExit, match="1"),
+        ):
+            await cli._cmd_agent(args)
+
+    @pytest.mark.asyncio
+    async def test_agent_connect_error(self, cli, fulcrum_config) -> None:
+        mock_client = AsyncMock()
+        mock_client.get.side_effect = httpx.ConnectError("refused")
+        mock_client.aclose = AsyncMock()
+
+        args = argparse.Namespace(command="agent", agent_action="list")
+        with (
+            patch(
+                "fulcrum.adapters.interface.cli_interface.load_config",
+                return_value=fulcrum_config,
+            ),
+            patch(
+                "fulcrum.adapters.interface.cli_interface._create_api_client",
+                return_value=mock_client,
+            ),
+            pytest.raises(SystemExit, match="1"),
+        ):
+            await cli._cmd_agent(args)
 
 
 class TestMainEntry:

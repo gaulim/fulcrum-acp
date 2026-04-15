@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 import aiosqlite
@@ -26,6 +27,7 @@ class SQLiteMessage(MessagePort):
     async def _ensure_db(self) -> aiosqlite.Connection:
         """Lazily open the database connection and create the schema."""
         if self._db is None:
+            Path(self._db_path).parent.mkdir(parents=True, exist_ok=True)
             self._db = await aiosqlite.connect(self._db_path)
             await self._db.execute("PRAGMA journal_mode=WAL")
             await self._db.executescript(SCHEMA)
@@ -40,7 +42,10 @@ class SQLiteMessage(MessagePort):
             """INSERT INTO commands
                (id, target_agent, payload, status, created_at, trace_id,
                 result, error, retry_count, max_retries, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET
+                   status = excluded.status,
+                   updated_at = excluded.updated_at""",
             (
                 command.id,
                 command.target_agent,
@@ -96,7 +101,10 @@ class SQLiteMessage(MessagePort):
                 )
                 await db.commit()
                 command.transition_to(CommandStatus.DISPATCHED)
-                await callback(command)
+                try:
+                    await callback(command)
+                except Exception:
+                    logger.exception("callback error command=%s", command.id)
 
             await asyncio.sleep(self._poll_interval)
 

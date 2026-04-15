@@ -38,6 +38,7 @@ class TelegramInterface(InterfacePort):
         self._dispatch = dispatch
         self._allowed_chat_ids: set[int] = set(config.get("allowed_chat_ids", []))
         self._app = Application.builder().token(token).build()
+        self._pending_commands: dict[str, int] = {}  # command_id -> chat_id
         self._register_handlers()
 
     def _register_handlers(self) -> None:
@@ -85,11 +86,16 @@ class TelegramInterface(InterfacePort):
         if not self._is_allowed(update.effective_chat.id):
             return
 
-        text = update.message.text
+        msg = update.message or update.edited_message
+        if msg is None or msg.text is None:
+            return
+
+        text = msg.text
         logger.info("telegram message from chat=%d", update.effective_chat.id)
 
         try:
             command = await self._dispatch.handle(text)
+            self._pending_commands[command.id] = update.effective_chat.id
             reply = (
                 f"Dispatched to agent '{command.target_agent}'\n"
                 f"command_id: {command.id}\n"
@@ -97,18 +103,41 @@ class TelegramInterface(InterfacePort):
             )
             await self._send_response(update, reply)
         except ValueError as exc:
-            await update.message.reply_text(f"Error: {exc}")
+            await msg.reply_text(f"Error: {exc}")
 
     async def _send_response(self, update: Update, text: str) -> None:
         """Send a response, using file attachment if too long."""
+        msg = update.message or update.edited_message
         if len(text) <= _MAX_MESSAGE_LENGTH:
-            await update.message.reply_text(text)
+            await msg.reply_text(text)
         else:
             buf = io.BytesIO(text.encode("utf-8"))
             buf.name = "result.txt"
-            await update.message.reply_document(
+            await msg.reply_document(
                 document=buf,
                 caption="Result too long — see attached file.",
+            )
+
+    async def deliver_result(self, command_id: str, result: str) -> None:
+        """Send execution result back to the chat that originated the command.
+
+        Args:
+            command_id: The command ID to look up the originating chat.
+            result: The execution result or error message.
+        """
+        chat_id = self._pending_commands.pop(command_id, None)
+        if chat_id is None:
+            return
+        text = f"Result for {command_id[:8]}:\n{result}"
+        if len(text) <= _MAX_MESSAGE_LENGTH:
+            await self._app.bot.send_message(chat_id=chat_id, text=text)
+        else:
+            buf = io.BytesIO(text.encode("utf-8"))
+            buf.name = "result.txt"
+            await self._app.bot.send_document(
+                chat_id=chat_id,
+                document=buf,
+                caption=f"Result for {command_id[:8]} — see attached file.",
             )
 
     async def start(self) -> None:

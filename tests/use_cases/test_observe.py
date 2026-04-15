@@ -93,6 +93,19 @@ class TestCheckHealth:
         assert results == []
 
 
+class TestUnregister:
+    def test_unregister_removes_agent(self, persistence: AsyncMock) -> None:
+        obs = ObserveAgents(persistence)
+        obs.register("agent-a")
+        obs.unregister("agent-a")
+        assert "agent-a" not in obs._agent_names
+
+    def test_unregister_nonexistent_is_noop(self, persistence: AsyncMock) -> None:
+        obs = ObserveAgents(persistence)
+        obs.unregister("ghost")  # should not raise
+        assert "ghost" not in obs._agent_names
+
+
 class TestStop:
     def test_stop_sets_running_false(self, observer: ObserveAgents) -> None:
         observer._running = True

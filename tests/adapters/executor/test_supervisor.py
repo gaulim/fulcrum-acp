@@ -38,7 +38,7 @@ class FailThenSucceedExecutor(ExecutorPort):
 
 @pytest.fixture
 def command() -> Command:
-    return Command.create("agent-1", "test task")
+    return Command.create("alpha", "test task")
 
 
 class TestSupervisorRegistration:
@@ -64,29 +64,64 @@ class TestSupervisorRegistration:
         assert len(sup.list_agents()) == 2
 
 
+class TestSupervisorUnregister:
+    def test_unregister_removes_agent(self) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        sup.unregister("alpha")
+        assert len(sup.list_agents()) == 0
+
+    def test_unregister_unknown_raises(self) -> None:
+        sup = Supervisor()
+        with pytest.raises(SupervisorError, match="not registered"):
+            sup.unregister("ghost")
+
+    @pytest.mark.asyncio
+    async def test_unregister_while_executing_raises(self, command: Command) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        # Simulate executing state
+        sup._agents["alpha"].current_command_id = "cmd-123"
+        with pytest.raises(SupervisorError, match="currently executing"):
+            sup.unregister("alpha")
+
+    def test_unregister_then_reregister(self) -> None:
+        sup = Supervisor()
+        sup.register("alpha", "squad-1", FakeExecutor())
+        sup.unregister("alpha")
+        sup.register("alpha", "squad-2", FakeExecutor())
+        agents = sup.list_agents()
+        assert len(agents) == 1
+        assert agents[0].squad == "squad-2"
+
+
 class TestSupervisorExecution:
     @pytest.mark.asyncio
     async def test_successful_execution(self, command: Command) -> None:
         sup = Supervisor()
         sup.register("alpha", "squad-1", FakeExecutor())
-        result = await sup.execute("alpha", command)
+        result = await sup.execute(command)
         assert result == '{"result": "ok"}'
 
     @pytest.mark.asyncio
     async def test_status_idle_after_execution(self, command: Command) -> None:
         sup = Supervisor()
         sup.register("alpha", "squad-1", FakeExecutor())
-        await sup.execute("alpha", command)
+        await sup.execute(command)
         status = sup.get_status("alpha")
         assert status.status == "IDLE"
         assert status.current_command_id is None
         assert status.total_commands_processed == 1
 
     @pytest.mark.asyncio
-    async def test_unknown_agent_raises_key_error(self, command: Command) -> None:
+    async def test_unknown_agent_raises_supervisor_error(self) -> None:
         sup = Supervisor()
-        with pytest.raises(KeyError):
-            await sup.execute("unknown", command)
+        cmd = Command.create("unknown", "test task")
+        with pytest.raises(SupervisorError, match="not registered"):
+            await sup.execute(cmd)
+
+    def test_supervisor_is_executor_port(self) -> None:
+        assert isinstance(Supervisor(), ExecutorPort)
 
 
 class TestSupervisorCrashRecovery:
@@ -94,7 +129,7 @@ class TestSupervisorCrashRecovery:
     async def test_auto_restart_on_crash(self, command: Command) -> None:
         sup = Supervisor(SupervisorConfig(max_restarts=3, restart_delay_sec=0))
         sup.register("alpha", "squad-1", FailThenSucceedExecutor(fail_count=2))
-        result = await sup.execute("alpha", command)
+        result = await sup.execute(command)
         assert result == '{"result": "recovered"}'
 
     @pytest.mark.asyncio
@@ -102,14 +137,14 @@ class TestSupervisorCrashRecovery:
         sup = Supervisor(SupervisorConfig(max_restarts=2, restart_delay_sec=0))
         sup.register("alpha", "squad-1", FailingExecutor())
         with pytest.raises(SupervisorError, match="exceeded max restarts"):
-            await sup.execute("alpha", command)
+            await sup.execute(command)
 
     @pytest.mark.asyncio
     async def test_failure_tracking(self, command: Command) -> None:
         sup = Supervisor(SupervisorConfig(max_restarts=1, restart_delay_sec=0))
         sup.register("alpha", "squad-1", FailingExecutor())
         with pytest.raises(SupervisorError):
-            await sup.execute("alpha", command)
+            await sup.execute(command)
         status = sup.get_status("alpha")
         assert status.total_failures == 2  # initial + 1 restart
         assert status.status == "IDLE"  # consecutive_failures < max_restarts default(3)
@@ -119,7 +154,7 @@ class TestSupervisorCrashRecovery:
         sup = Supervisor(SupervisorConfig(max_restarts=3, restart_delay_sec=0))
         sup.register("alpha", "squad-1", FailingExecutor())
         with pytest.raises(SupervisorError):
-            await sup.execute("alpha", command)
+            await sup.execute(command)
         status = sup.get_status("alpha")
         # 4 failures (initial + 3 restarts) >= max_restarts default(3)
         assert status.total_failures == 4
@@ -130,7 +165,7 @@ class TestSupervisorCrashRecovery:
         sup = Supervisor(SupervisorConfig(max_restarts=1, restart_delay_sec=0))
         sup.register("alpha", "squad-1", FailingExecutor())
         with pytest.raises(SupervisorError):
-            await sup.execute("alpha", command)
+            await sup.execute(command)
         # Access internal agent for event verification
         agent = sup._agents["alpha"]
         assert len(agent.events) == 2

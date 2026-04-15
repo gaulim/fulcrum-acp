@@ -1375,6 +1375,7 @@ Sprint N을 이어서 진행해줘.
 5. `docs/architecture.md` — 아키텍처 문서
 6. README.md
 7. **최종 보안 감사**: 전체 리포 대상 gitleaks full scan + bandit 전체 스캔
+8. `src/fulcrum/server.py` — 오케스트레이션 루프 연결 (Supervisor subscribe → Orchestrate → 결과 반환)
 
 ---
 

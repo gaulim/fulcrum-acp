@@ -2,7 +2,7 @@
 
 from abc import ABC, abstractmethod
 
-from fulcrum.domain.agent import AgentStatus
+from fulcrum.domain.agent import AgentConfig, AgentStatus
 from fulcrum.domain.command import Command
 
 
@@ -40,6 +40,26 @@ class PersistencePort(ABC):
     @abstractmethod
     async def fetch_kv(self, key: str) -> dict | None:
         """Fetch a value by key."""
+        ...
+
+    @abstractmethod
+    async def save_agent_config(self, config: AgentConfig) -> None:
+        """Persist an agent configuration (upsert)."""
+        ...
+
+    @abstractmethod
+    async def delete_agent_config(self, name: str) -> bool:
+        """Delete an agent configuration. Returns True if deleted."""
+        ...
+
+    @abstractmethod
+    async def find_agent_config(self, name: str) -> AgentConfig | None:
+        """Retrieve an agent configuration by name."""
+        ...
+
+    @abstractmethod
+    async def list_agent_configs(self) -> list[AgentConfig]:
+        """List all agent configurations."""
         ...
 
     @abstractmethod

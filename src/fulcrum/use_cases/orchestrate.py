@@ -3,7 +3,7 @@
 import logging
 
 from fulcrum.domain.command import Command, CommandStatus
-from fulcrum.domain.exceptions import ExecutionError, ExecutionTimeout
+from fulcrum.domain.exceptions import ExecutionError, ExecutionTimeout, SupervisorError
 from fulcrum.ports.executor_port import ExecutorPort
 from fulcrum.ports.message_port import MessagePort
 from fulcrum.ports.persistence_port import PersistencePort
@@ -53,7 +53,7 @@ class OrchestrateAgent:
         try:
             result = await self._executor.execute(command)
             await self._complete(command, result)
-        except (ExecutionError, ExecutionTimeout) as exc:
+        except (ExecutionError, ExecutionTimeout, SupervisorError) as exc:
             await self._fail(command, str(exc))
 
     async def _complete(self, command: Command, result: str) -> None:

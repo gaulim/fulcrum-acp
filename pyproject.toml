@@ -17,6 +17,7 @@ dependencies = [
     "aiosqlite",
     "python-telegram-bot",
     "pyyaml",
+    "python-dotenv",
 ]
 
 [project.optional-dependencies]

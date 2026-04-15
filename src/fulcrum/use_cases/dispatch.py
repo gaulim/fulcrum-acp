@@ -10,10 +10,7 @@ from fulcrum.ports.persistence_port import PersistencePort
 logger = logging.getLogger(__name__)
 
 # Pattern: #agent_name followed by the command payload
-_AGENT_RE = re.compile(r"^#(\w+)\s+(.+)", re.DOTALL)
-
-# Default agent when no #agent prefix is found
-DEFAULT_AGENT = "coder"
+_AGENT_RE = re.compile(r"^#([\w-]+)\s+(.+)", re.DOTALL)
 
 
 class DispatchCommand:
@@ -21,16 +18,26 @@ class DispatchCommand:
 
     Routing rules (deterministic):
     - ``#agent_name payload`` -> route to *agent_name*
-    - bare text -> route to DEFAULT_AGENT
+    - bare text -> raise ValueError (agent prefix required)
     """
 
     def __init__(
         self,
         message_port: MessagePort,
         persistence_port: PersistencePort,
+        known_agents: set[str] | None = None,
     ) -> None:
         self._messages = message_port
         self._persistence = persistence_port
+        self._known_agents = known_agents or set()
+
+    def register_agent(self, name: str) -> None:
+        """Add an agent to the known agents set."""
+        self._known_agents.add(name)
+
+    def unregister_agent(self, name: str) -> None:
+        """Remove an agent from the known agents set."""
+        self._known_agents.discard(name)
 
     async def handle(self, raw_input: str) -> Command:
         """Parse raw user input into a Command and dispatch it.
@@ -49,6 +56,12 @@ class DispatchCommand:
             raise ValueError("empty command")
 
         target, payload = self._parse(text)
+
+        if self._known_agents and target not in self._known_agents:
+            raise ValueError(
+                f"unknown agent: {target} (available: {', '.join(sorted(self._known_agents))})"
+            )
+
         command = Command.create(target=target, payload=payload)
 
         logger.info(
@@ -59,9 +72,9 @@ class DispatchCommand:
         )
 
         await self._persistence.save_command(command)
+        await self._messages.publish(f"agent:{target}", command)
 
         command.transition_to(CommandStatus.DISPATCHED)
-        await self._messages.publish(f"agent:{target}", command)
 
         return command
 
@@ -75,4 +88,4 @@ class DispatchCommand:
         match = _AGENT_RE.match(text)
         if match:
             return match.group(1), match.group(2).strip()
-        return DEFAULT_AGENT, text
+        raise ValueError("missing agent prefix: use #agent_name command")

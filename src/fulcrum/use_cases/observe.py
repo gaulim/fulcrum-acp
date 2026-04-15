@@ -42,6 +42,15 @@ class ObserveAgents:
         if agent_name not in self._agent_names:
             self._agent_names.append(agent_name)
 
+    def unregister(self, agent_name: str) -> None:
+        """Remove an agent from health monitoring.
+
+        Args:
+            agent_name: The name of the agent to stop monitoring.
+        """
+        if agent_name in self._agent_names:
+            self._agent_names.remove(agent_name)
+
     async def check_health(self) -> list[AgentStatus]:
         """Run a single health-check pass across all registered agents.
 

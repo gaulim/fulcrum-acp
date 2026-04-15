@@ -10,8 +10,10 @@ from fulcrum.adapters.factory import create_adapters
 from fulcrum.adapters.interface.telegram_interface import TelegramInterface
 from fulcrum.adapters.interface.websocket_interface import create_app
 from fulcrum.config import load_config
+from fulcrum.domain.agent import AgentConfig
 from fulcrum.domain.command import Command, CommandStatus
 from fulcrum.use_cases.dispatch import DispatchCommand
+from fulcrum.use_cases.manage_agents import ManageAgents
 from fulcrum.use_cases.observe import ObserveAgents
 from fulcrum.use_cases.orchestrate import OrchestrateAgent
 
@@ -42,12 +44,9 @@ async def run_server() -> None:
     persistence_port = adapters["persistence_port"]
     supervisor = adapters["executor_port"]
 
-    agent_names = {a["name"] for a in config.get("agents", [])}
-
     dispatch = DispatchCommand(
         message_port=message_port,
         persistence_port=persistence_port,
-        known_agents=agent_names,
     )
 
     orchestrate = OrchestrateAgent(
@@ -61,12 +60,37 @@ async def run_server() -> None:
         persistence=persistence_port,
         heartbeat_interval_sec=config.get("supervisor", {}).get("heartbeat_interval_sec", 15),
     )
-    for agent_cfg in config.get("agents", []):
-        observer.register(agent_cfg["name"])
+
+    # ManageAgents — dynamic agent lifecycle
+    manage_agents = ManageAgents(
+        persistence=persistence_port,
+        supervisor=supervisor,
+        observer=observer,
+        message_port=message_port,
+        dispatch=dispatch,
+        orchestrate=orchestrate,
+    )
+
+    # Hydrate from DB, then seed from YAML if DB is empty
+    await manage_agents.load_all_from_db()
+    existing = await manage_agents.list_agents()
+    if not existing:
+        for agent_cfg in config.get("agents", []):
+            seed = AgentConfig.create(
+                name=agent_cfg["name"],
+                squad=agent_cfg.get("squad", "default"),
+                model=agent_cfg.get("model", "sonnet"),
+                worktree=agent_cfg.get("worktree", "."),
+                ralph_loop_enabled=agent_cfg.get("ralph_loop", {}).get("enabled", False),
+                ralph_loop_storage=agent_cfg.get("ralph_loop", {}).get("storage", "external"),
+            )
+            await manage_agents.add_agent(seed)
+        if config.get("agents"):
+            logger.info("seeded %d agents from YAML config", len(config["agents"]))
 
     # FastAPI app
     gateway_cfg = config.get("gateway", {})
-    app = create_app(dispatch)
+    app = create_app(dispatch, manage_agents)
     uvi_config = uvicorn.Config(
         app,
         host=gateway_cfg.get("host", "0.0.0.0"),  # nosec B104
@@ -112,20 +136,13 @@ async def run_server() -> None:
         await telegram.start()
         logger.info("Telegram bot started")
 
-    # Start subscribe loops for each agent
+    # Start core loops (agent subscribe tasks managed by ManageAgents)
     tasks = [
         asyncio.create_task(uvi_server.serve(), name="uvicorn"),
         asyncio.create_task(observer.run_loop(), name="observer"),
     ]
-    for name in agent_names:
-        tasks.append(
-            asyncio.create_task(
-                message_port.subscribe(f"agent:{name}", _on_command),
-                name=f"subscribe:{name}",
-            )
-        )
 
-    logger.info("orchestration loops started for agents=%s", agent_names)
+    logger.info("Fulcrum ACP core loops started")
 
     # Wait for shutdown signal
     await stop.wait()

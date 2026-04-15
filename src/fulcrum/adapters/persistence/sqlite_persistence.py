@@ -8,7 +8,7 @@ from pathlib import Path
 import aiosqlite
 
 from fulcrum.adapters.schema import SCHEMA
-from fulcrum.domain.agent import AgentStatus
+from fulcrum.domain.agent import AgentConfig, AgentStatus
 from fulcrum.domain.command import Command, CommandStatus
 from fulcrum.ports.persistence_port import PersistencePort
 
@@ -167,6 +167,88 @@ class SQLitePersistence(PersistencePort):
         if not row:
             return None
         return json.loads(row[0])
+
+    async def save_agent_config(self, config: AgentConfig) -> None:
+        """Upsert an agent configuration."""
+        db = await self._ensure_db()
+        now = datetime.now(UTC).isoformat()
+        await db.execute(
+            """INSERT INTO agent_configs
+               (name, squad, model, worktree, ralph_loop_enabled,
+                ralph_loop_storage, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(name) DO UPDATE SET
+                   squad = excluded.squad,
+                   model = excluded.model,
+                   worktree = excluded.worktree,
+                   ralph_loop_enabled = excluded.ralph_loop_enabled,
+                   ralph_loop_storage = excluded.ralph_loop_storage,
+                   updated_at = excluded.updated_at""",
+            (
+                config.name,
+                config.squad,
+                config.model,
+                config.worktree,
+                int(config.ralph_loop_enabled),
+                config.ralph_loop_storage,
+                config.created_at or now,
+                now,
+            ),
+        )
+        await db.commit()
+
+    async def delete_agent_config(self, name: str) -> bool:
+        """Delete an agent configuration. Returns True if deleted."""
+        db = await self._ensure_db()
+        cursor = await db.execute("DELETE FROM agent_configs WHERE name = ?", (name,))
+        await db.commit()
+        return cursor.rowcount > 0
+
+    async def find_agent_config(self, name: str) -> AgentConfig | None:
+        """Retrieve an agent configuration by name."""
+        db = await self._ensure_db()
+        async with db.execute(
+            """SELECT name, squad, model, worktree, ralph_loop_enabled,
+                      ralph_loop_storage, created_at, updated_at
+               FROM agent_configs WHERE name = ?""",
+            (name,),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if not row:
+            return None
+        return AgentConfig(
+            name=row[0],
+            squad=row[1],
+            model=row[2],
+            worktree=row[3],
+            ralph_loop_enabled=bool(row[4]),
+            ralph_loop_storage=row[5],
+            created_at=row[6],
+            updated_at=row[7],
+        )
+
+    async def list_agent_configs(self) -> list[AgentConfig]:
+        """List all agent configurations."""
+        db = await self._ensure_db()
+        async with db.execute(
+            """SELECT name, squad, model, worktree, ralph_loop_enabled,
+                      ralph_loop_storage, created_at, updated_at
+               FROM agent_configs ORDER BY name"""
+        ) as cursor:
+            rows = await cursor.fetchall()
+        return [
+            AgentConfig(
+                name=row[0],
+                squad=row[1],
+                model=row[2],
+                worktree=row[3],
+                ralph_loop_enabled=bool(row[4]),
+                ralph_loop_storage=row[5],
+                created_at=row[6],
+                updated_at=row[7],
+            )
+            for row in rows
+        ]
 
     async def snapshot(self) -> None:
         """Create a database snapshot (placeholder for git-based backup)."""
